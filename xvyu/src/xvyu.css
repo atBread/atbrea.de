@@ -61,41 +61,7 @@ img {
     -ms-user-select: none;
     user-select: none;
 }
-#previewDialog::part(panel) {
-    max-width: 92vw;
-    max-height: 92vh;
-}
-.dialog-scroll-wrap {
-    overflow: hidden !important;
-    scrollbar-width: none;
-}
-.dialog-scroll-wrap::-webkit-scrollbar {
-    display: none;
-}
-.a5-preview-box {
-    width: min(82vw, 460px);
-    aspect-ratio: 210 / 297;
-    background: #f5f5f5;
-    border-radius: var(--mdui-shape-corner-medium);
-    overflow: hidden;
-    touch-action: none;
-    position: relative;
-}
-.preview-img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    transition: transform 0.2s ease;
-    transform-origin: center center;
-    cursor: zoom-in;
-}
-.preview-img.zoom {
-    cursor: zoom-out;
-}
-.preview-img.drag {
-    cursor: grabbing;
-    transition: none;
-}
+/* 图片预览已由 ComicReadScript 漫画阅读器接管，原 dialog 缩放样式已移除 */
 /* 手机竖屏：小于768px改为2列 */
 @media (max-width: 768px) {
     .grid-wrap-wrapper {
