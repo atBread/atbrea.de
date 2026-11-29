@@ -3,10 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>[atBread]--徐语下载</title>
+  <title>徐语下载 -- [@面包 atBread]</title>
   <link rel="stylesheet" href="xvyu/src/xvyu.css">
   <link rel="stylesheet" href="https://unpkg.com/mdui@2/mdui.css">
   <script src="https://unpkg.com/mdui@2/mdui.global.js"></script>
+  <!-- 漫画阅读器：用 ComicReadScript 替代原先的 mdui dialog 单图预览 -->
+  <!-- 该库源自油猴脚本，普通网页中需先提供少量油猴环境兼容 shim -->
+  <script>
+    window.unsafeWindow = window.unsafeWindow || window;
+    // 库会查询一个外部资源来判断是否启用 Worker；普通页面关闭 Worker 即可
+    window.GM_getResourceText = window.GM_getResourceText || function (name) {
+      return name === 'userscript|supportWorker' ? 'exports.supportWorker = false;' : '';
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@hymbz/comic-read-script@12.3.5/ComicReader.umd.js"></script>
+  <script defer src="xvyu/src/main.js"></script>
 
   <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
@@ -18,15 +29,13 @@
 <div style="text-align: center;" class="grid-wrap-wrapper">
   <div class="adaptive-box">
     <br></br>
-    <h1 data-fade  style="--lv: 1">下载</h1>
-    <p data-fade  style="--lv: 2">注意：如果您需要打印成“书册”，需要使用“Adobe Acrobat”、“WPS Office”、“Fineprint”等软件，或者支持打印书册的打印机驱动来打印</p>
-
+    <h1 data-fade  style="--lv: 1">徐语</h1>
     <br></br>
 
     <mdui-tabs value="tab-1" style="--lv: 3">
       <mdui-tab value="tab-1" style="--lv: 3">缩略图预览</mdui-tab>
-      <mdui-tab value="tab-2" style="--lv: 3">下载 PDF 矢量文件</mdui-tab>
-      <mdui-tab value="tab-3" style="--lv: 4">下载 PUB 工程文件</mdui-tab>
+      <mdui-tab value="tab-2" style="--lv: 3">下载 PDF 文件</mdui-tab>
+      <mdui-tab value="tab-3" style="--lv: 4">下载 PUB 工程</mdui-tab>
 
       <mdui-tab-panel slot="panel" value="tab-1" style="--lv: 3">
         <br></br>
@@ -34,21 +43,11 @@
           <mdui-text-field icon="search" label="搜索缩略图数字编号" id="searchInput" style="--lv: 3"></mdui-text-field>
         </div>
         <br></br>
-            <div class="grid-wrap" id="gridBox" style="--lv: 3"></div>
-          <mdui-dialog id="previewDialog" close-on-overlay-click close-on-esc headline="图片预览">
-            <div class="dialog-scroll-wrap mdui-m-x-auto mdui-m-y-4">
-              <div class="a5-preview-box">
-                <img id="previewImg" class="preview-img" alt="预览图">
-              </div>
-            </div>
-            <div slot="action">
-              <mdui-button variant="outlined" id="closePreview">关闭预览</mdui-button>
-            </div>
-          </mdui-dialog>
+        <div class="grid-wrap" id="gridBox" style="--lv: 3"></div>
       </mdui-tab-panel>
       <mdui-tab-panel slot="panel" value="tab-2" style="--lv: 3">
         <br></br>
-        <mdui-list-item rounded data-fade  style="--lv: 3" onclick="window.location.href='Https://'">从 直链(InfiniCloud) 获取</mdui-list-item>
+        <mdui-list-item rounded data-fade  style="--lv: 3" onclick="window.location.href='Https://'" disabled>从 直链(InfiniCloud) 获取</mdui-list-item>
         <br></br>
         <mdui-list-item rounded data-fade  style="--lv: 4" onclick="window.location.href='xvyu/src/xvyu_latest_version.pdf'">从 GitHub-Vercel 获取</mdui-list-item>
         <br></br>
@@ -57,7 +56,7 @@
 
       <mdui-tab-panel slot="panel" value="tab-3" style="--lv: 3">
       <br></br>
-      <mdui-list-item rounded data-fade  style="--lv: 3" onclick="window.location.href='Https://'">从 直链(InfiniCloud) 获取</mdui-list-item>
+      <mdui-list-item rounded data-fade  style="--lv: 3" onclick="window.location.href='Https://'" disabled>从 直链(InfiniCloud) 获取</mdui-list-item>
       <br></br>
       <mdui-list-item rounded data-fade  style="--lv: 4" onclick="window.location.href='xvyu/src/xvyu_latest_version.pub'">从 GitHub-Vercel 获取</mdui-list-item>
       <br></br>
@@ -76,6 +75,5 @@
   </div>
 <!-- Copyright © QHFS's Everyone | 直链下载途径由 InfiniCLOUD Japan及Cloudflare Workers 提供支持 | 本网站由 GitHub及Vercel 驱动  -->
 </div>
-<script src="xvyu/src/main.js"></script>
 </body>
 </html>
