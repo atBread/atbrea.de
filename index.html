@@ -3,13 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>[atBread]</title>
+    <title>[atBread @面包]</title>
     <link rel="stylesheet" href="./src/style.css">
     <link rel="stylesheet" href="./src/board.css">
     <link rel="stylesheet" href="https://unpkg.com/mdui@2/mdui.css">
     <script src="https://unpkg.com/mdui@2/mdui.global.js"></script>
     <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-    <link href="https://cdn.xrbk.cn/fonts/HarmonyOS_Sans_SC/result.css" rel="stylesheet">
     <style>
         #morphLayer {
   position: fixed;
@@ -122,6 +121,29 @@
   const MORPH_DURATION = 600;
   const EASE = 'cubic-bezier(0.22,1,0.36,1)';
 
+  // 浏览器返回键会从 bfcache 恢复离页前的 DOM，展开层会仍是全屏白色。
+  // 每次 pageshow（首次加载 / 后退恢复）都复位，避免返回后只剩白屏。
+  function resetMorph() {
+    morphLayer.dataset.morphing = 'false';
+    morphLayer.style.transition = 'none';
+    morphLayer.style.display = 'none';
+    morphLayer.style.opacity = '0';
+    morphLayer.classList.remove('visible');
+    morphLayer.style.zIndex = '';
+    morphLayer.style.left = '';
+    morphLayer.style.top = '';
+    morphLayer.style.width = '';
+    morphLayer.style.height = '';
+    morphLayer.style.borderRadius = '';
+    morphLayer.style.background = '';
+    const banner = document.querySelector('.embla');
+    if (banner) {
+      banner.style.transition = '';
+      banner.style.opacity = '';
+    }
+  }
+  window.addEventListener('pageshow', resetMorph);
+
   // 所有应用按钮共用同一段“从按钮展开到整屏”的转场动画
   function morphTo(button, href) {
     if (!href || morphLayer.dataset.morphing === 'true') return;
@@ -130,6 +152,7 @@
     const cs = getComputedStyle(button);
     const bg = cs.backgroundColor || '#006463';
     const radius = cs.borderRadius || '8px';
+    const banner = button.closest ? button.closest('.embla') : null;
 
     // 同源页面可读取；跨站目标会忽略该记录
     sessionStorage.setItem('morphFrom', JSON.stringify({
@@ -140,6 +163,8 @@
 
     morphLayer.dataset.morphing = 'true';
     morphLayer.style.transition = 'none';
+    // banner 触发时展开层置于 banner 之下，让 banner 能淡出露出它；按钮仍覆盖在最上层
+    morphLayer.style.zIndex = banner ? '10000' : '999998';
     morphLayer.style.display = 'block';
     morphLayer.style.background = bg;
     morphLayer.style.opacity = '1';
@@ -167,12 +192,20 @@
       morphLayer.style.height = window.innerHeight + 'px';
       morphLayer.style.borderRadius = '0px';
       morphLayer.style.background = '#ffffff';
+      // banner 自身在动画过程中平滑淡出至全透明
+      if (banner) {
+        banner.style.transition = `opacity ${MORPH_DURATION}ms ${EASE}`;
+        banner.style.opacity = '0';
+      }
     });
 
     setTimeout(() => {
       window.location.href = href;
     }, MORPH_DURATION + 50);
   }
+
+  // 供 banner 页复用同一段「一镜到底」转场
+  window.morphTo = morphTo;
 
   document.querySelectorAll('.app-button').forEach((button) => {
     button.addEventListener('click', (event) => {
@@ -208,24 +241,82 @@ function i(e){return Object.prototype.toString.call(e)===`[object Object]`}funct
   root.addEventListener('touchstart', keepTouchLocal, { passive: true });
   root.addEventListener('touchmove', keepTouchLocal, { passive: false });
 
-  // 横向滚轮 / 触控板双指左右滑动：切换轮播，且不映射到蒙版滚动
-  let wheelAccum = 0;
-  let wheelLocked = false;
-  root.addEventListener('wheel', (event) => {
-    const unit = event.deltaMode === 1 ? 16 : (event.deltaMode === 2 ? window.innerHeight : 1);
-    if (!event.shiftKey && Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
-    const dx = (event.shiftKey ? event.deltaY : event.deltaX) * unit;
-    if (!dx) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (wheelLocked) return;
-    wheelAccum += dx;
-    if (Math.abs(wheelAccum) < 24) return;
-    if (wheelAccum > 0) embla.scrollNext(); else embla.scrollPrev();
-    wheelAccum = 0;
-    wheelLocked = true;
-    setTimeout(() => { wheelLocked = false; }, 450);
-  }, { passive: false });
+  // 滚轮 / 触控板交互：
+  //  - 触控板双指横向滑动（连续小 delta）→ 逐帧模拟「按住左键拖动」，banner 跟手，停手后由 Embla 吸附；
+  //  - 离散鼠标滚轮 / Shift+滚轮（大 delta 或行模式）→ 等同「上一页 / 下一页」按钮，一次输入只翻一页；
+  //  - 纯竖向滚轮仍交给主站蒙版，横向事件阻止冒泡以免映射蒙版。
+  (function () {
+    const DRAG = 'drag';
+    const BUTTON = 'button';
+    let mode = null;
+    let lastWheelAt = 0;
+    let buttonConsumed = false;
+    let dragActive = false;
+    let cursorX = 0;
+    let cursorY = 0;
+    let endTimer = 0;
+
+    const makeMouseEvent = (type, x, y) => new MouseEvent(type, {
+      bubbles: true, cancelable: true, view: window,
+      button: 0, buttons: type === 'mouseup' ? 0 : 1,
+      clientX: x, clientY: y
+    });
+
+    const startDrag = () => {
+      const rect = root.getBoundingClientRect();
+      cursorX = rect.left + rect.width / 2;
+      cursorY = rect.top + rect.height / 2;
+      dragActive = true;
+      root.dispatchEvent(makeMouseEvent('mousedown', cursorX, cursorY));
+    };
+
+    const moveDrag = (delta) => {
+      cursorX -= delta; // deltaX>0（向右滚）等价于手指向左拖，内容向左
+      document.dispatchEvent(makeMouseEvent('mousemove', cursorX, cursorY));
+    };
+
+    const endDrag = () => {
+      if (!dragActive) return;
+      dragActive = false;
+      document.dispatchEvent(makeMouseEvent('mouseup', cursorX, cursorY));
+    };
+
+    root.addEventListener('wheel', (event) => {
+      const unit = event.deltaMode === 1 ? 16 : (event.deltaMode === 2 ? window.innerHeight : 1);
+      const deltaX = event.deltaX * unit;
+      const deltaY = event.deltaY * unit;
+      const horizontal = event.shiftKey && !deltaX ? deltaY : deltaX;
+      if (!horizontal) return;
+      // 纯竖向滚动保留给蒙版
+      if (!event.shiftKey && Math.abs(deltaX) <= Math.abs(deltaY)) return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const now = performance.now();
+      const gap = now - lastWheelAt;
+      lastWheelAt = now;
+      if (gap > 180 || !mode) {
+        mode = (event.deltaMode !== 0 || Math.abs(horizontal) >= 60) ? BUTTON : DRAG;
+        buttonConsumed = false;
+        endDrag();
+      }
+
+      if (mode === DRAG) {
+        // 触控板连续量 1:1 驱动 Embla 原生拖拽，页面跟手
+        if (!dragActive) startDrag();
+        moveDrag(horizontal);
+        clearTimeout(endTimer);
+        endTimer = setTimeout(endDrag, 110); // 手势停止后抬起，Embla 自行吸附
+      } else {
+        // 翻页按钮语义：一次连续滚动手势只走一页，吞掉同一次滚动的余波
+        if (buttonConsumed) return;
+        buttonConsumed = true;
+        if (horizontal > 0) embla.scrollNext(); else embla.scrollPrev();
+      }
+    }, { passive: false });
+
+    window.addEventListener('blur', endDrag);
+  })();
 
   // Embla 默认 dragFree:false，拖拽结束后的 click 不会被引擎拦截。
   // 这里只做「拖拽 / 单击」判定并拦截误触跳转，不改引擎与拖拽参数，保持原有手感。
@@ -276,6 +367,17 @@ function i(e){return Object.prototype.toString.call(e)===`[object Object]`}funct
     resetDragState();
     clearTimeout(resetTimer);
   }, true);
+
+  // 真实单击 banner 页：复用蒙版按钮的「一镜到底」转场（拖拽/切页已被上面的捕获监听拦截）
+  root.querySelectorAll('.embla__slide__main').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (event.defaultPrevented) return;
+      const href = link.getAttribute('href');
+      if (!href || typeof window.morphTo !== 'function') return;
+      event.preventDefault();
+      window.morphTo(link, href);
+    });
+  });
 })();
 
 /* banner 顶部间距跟随蒙版展开进度：15px -> 30px；蒙版接近顶部时自动撑满 */
