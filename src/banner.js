@@ -165,6 +165,8 @@ function i(e){return Object.prototype.toString.call(e)===`[object Object]`}funct
   let slideChanged = false;
   let heldTimer = 0;      // 鼠标长按连翻定时器
   let heldCount = 0;      // 本次按住已连翻页数
+  let holdDelayTimer = 0; // 长按判定延迟：单击不翻页，避免吃掉 morph 跳转
+  const HOLD_DELAY = 250; // 单击一般在 100-150ms 内松开，250ms 才算长按
   const DRAG_SLOP = 6;
 
   // 手动翻页后重置 5s 自动播放计时
@@ -176,6 +178,8 @@ function i(e){return Object.prototype.toString.call(e)===`[object Object]`}funct
   };
 
   const stopHold = () => {
+    clearTimeout(holdDelayTimer);
+    holdDelayTimer = 0;
     clearInterval(heldTimer);
     heldTimer = 0;
   };
@@ -192,16 +196,20 @@ function i(e){return Object.prototype.toString.call(e)===`[object Object]`}funct
     startX = event.clientX;
     startY = event.clientY;
     clearTimeout(resetTimer);
-    // 鼠标左键按住：每 50ms 翻一页，松开或拖拽即停；触屏不启用（交给 Embla 拖拽）
+    // 鼠标左键按住超过 250ms 才算长按，之后每 50ms 翻一页，松开或拖拽即停；
+    // 短按（单击）不翻页，才能正常触发 morph 跳转；触屏不启用（交给 Embla 拖拽）
     if (event.pointerType === 'mouse' && event.button === 0) {
       stopHold();
       heldCount = 0;
-      heldTimer = setInterval(() => {
-        if (!pressed || dragged) { stopHold(); return; }
-        embla.scrollNext();
-        heldCount++;
-        resetAutoplayForHold();
-      }, 50);
+      holdDelayTimer = setTimeout(() => {
+        holdDelayTimer = 0;
+        heldTimer = setInterval(() => {
+          if (!pressed || dragged) { stopHold(); return; }
+          embla.scrollNext();
+          heldCount++;
+          resetAutoplayForHold();
+        }, 50);
+      }, HOLD_DELAY);
     }
   }, { passive: true });
 
