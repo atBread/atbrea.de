@@ -20,9 +20,8 @@
     const result = mainMorphTo(button, href);
     if (!fromBanner) return result;
 
-    const layer = document.getElementById('morphLayer');
-    if (layer) layer.style.zIndex = '10000';
-
+    // 展开层现在挂在 body 上、z-index 999998（高于 banner 的 10001），
+    // 不再把它压到 10000，避免被 banner 挡住；banner 自身同步淡出
     requestAnimationFrame(() => {
       banner.style.transition = 'opacity 600ms cubic-bezier(0.22,1,0.36,1)';
       banner.style.opacity = '0';
