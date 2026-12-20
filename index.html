@@ -35,6 +35,10 @@
   pointer-events: none;
 }
 #morphLayer.morph-image::before { opacity: 1; }
+/* MC 跨站跳转：离页期间整页底色/背景图与展开层、目标站保持一致，避免卸载瞬间露出白底 */
+html.morph-mc, html.morph-mc body {
+  background: #07080f url("./src/peak-mc-bg.webp") center / cover no-repeat;
+}
     </style>
 <style id="site-banner-css">
 
@@ -189,6 +193,7 @@
   // 浏览器返回键会从 bfcache 恢复离页前的 DOM，展开层会仍是全屏白色。
   // 每次 pageshow（首次加载 / 后退恢复）都复位，避免返回后只剩白屏。
   function resetMorph() {
+    document.documentElement.classList.remove('morph-mc');
     morphLayer.dataset.morphing = 'false';
     morphLayer.style.transition = 'none';
     morphLayer.style.display = 'none';
@@ -209,7 +214,11 @@
     if (!href || morphLayer.dataset.morphing === 'true') return;
 
     const mcTarget = isMcLink(href);
-    if (mcTarget) preloadMcBg();
+    if (mcTarget) {
+      preloadMcBg();
+      // 同步把根页面也换成同一张背景，离页时 morphLayer 被浏览器回收也不会露白
+      document.documentElement.classList.add('morph-mc');
+    }
     const endBg = mcTarget ? MC_END_BG : '#ffffff';
 
     const rect = button.getBoundingClientRect();

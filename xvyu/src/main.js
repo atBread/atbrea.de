@@ -4,64 +4,131 @@ document.addEventListener('contextmenu', e => e.target.tagName === 'IMG' && e.pr
 
 // 28张素材数据
 const sourceData = [
-    {id:1,name:"1",img:"xvyu/src/img/1.jpg"},
-    {id:2,name:"2",img:"xvyu/src/img/2.jpg"},
-    {id:3,name:"3",img:"xvyu/src/img/3.jpg"},
-    {id:4,name:"4",img:"xvyu/src/img/4.jpg"},
-    {id:5,name:"5",img:"xvyu/src/img/5.jpg"},
-    {id:6,name:"6",img:"xvyu/src/img/6.jpg"},
-    {id:7,name:"7",img:"xvyu/src/img/7.jpg"},
-    {id:8,name:"8",img:"xvyu/src/img/8.jpg"},
-    {id:9,name:"9",img:"xvyu/src/img/9.jpg"},
-    {id:10,name:"10",img:"xvyu/src/img/10.jpg"},
-    {id:11,name:"11",img:"xvyu/src/img/11.jpg"},
-    {id:12,name:"12",img:"xvyu/src/img/12.jpg"},
-    {id:13,name:"13",img:"xvyu/src/img/13.jpg"},
-    {id:14,name:"14",img:"xvyu/src/img/14.jpg"},
-    {id:15,name:"15",img:"xvyu/src/img/15.jpg"},
-    {id:16,name:"16",img:"xvyu/src/img/16.jpg"},
-    {id:17,name:"17",img:"xvyu/src/img/17.jpg"},
-    {id:18,name:"18",img:"xvyu/src/img/18.jpg"},
-    {id:19,name:"19",img:"xvyu/src/img/19.jpg"},
-    {id:20,name:"20",img:"xvyu/src/img/20.jpg"},
-    {id:21,name:"21",img:"xvyu/src/img/21.jpg"},
-    {id:22,name:"22",img:"xvyu/src/img/22.jpg"},
-    {id:23,name:"23",img:"xvyu/src/img/23.jpg"},
-    {id:24,name:"24",img:"xvyu/src/img/24.jpg"},
-    {id:25,name:"25",img:"xvyu/src/img/25.jpg"},
-    {id:26,name:"26",img:"xvyu/src/img/26.jpg"},
-    {id:27,name:"27",img:"xvyu/src/img/27.jpg"},
-    {id:28,name:"28",img:"xvyu/src/img/28.jpg"},
+    {id:1,name:"1",img:"xvyu/src/img/1.webp"},
+    {id:2,name:"2",img:"xvyu/src/img/2.webp"},
+    {id:3,name:"3",img:"xvyu/src/img/3.webp"},
+    {id:4,name:"4",img:"xvyu/src/img/4.webp"},
+    {id:5,name:"5",img:"xvyu/src/img/5.webp"},
+    {id:6,name:"6",img:"xvyu/src/img/6.webp"},
+    {id:7,name:"7",img:"xvyu/src/img/7.webp"},
+    {id:8,name:"8",img:"xvyu/src/img/8.webp"},
+    {id:9,name:"9",img:"xvyu/src/img/9.webp"},
+    {id:10,name:"10",img:"xvyu/src/img/10.webp"},
+    {id:11,name:"11",img:"xvyu/src/img/11.webp"},
+    {id:12,name:"12",img:"xvyu/src/img/12.webp"},
+    {id:13,name:"13",img:"xvyu/src/img/13.webp"},
+    {id:14,name:"14",img:"xvyu/src/img/14.webp"},
+    {id:15,name:"15",img:"xvyu/src/img/15.webp"},
+    {id:16,name:"16",img:"xvyu/src/img/16.webp"},
+    {id:17,name:"17",img:"xvyu/src/img/17.webp"},
+    {id:18,name:"18",img:"xvyu/src/img/18.webp"},
+    {id:19,name:"19",img:"xvyu/src/img/19.webp"},
+    {id:20,name:"20",img:"xvyu/src/img/20.webp"},
+    {id:21,name:"21",img:"xvyu/src/img/21.webp"},
+    {id:22,name:"22",img:"xvyu/src/img/22.webp"},
+    {id:23,name:"23",img:"xvyu/src/img/23.webp"},
+    {id:24,name:"24",img:"xvyu/src/img/24.webp"},
+    {id:25,name:"25",img:"xvyu/src/img/25.webp"},
+    {id:26,name:"26",img:"xvyu/src/img/26.webp"},
+    {id:27,name:"27",img:"xvyu/src/img/27.webp"},
+    {id:28,name:"28",img:"xvyu/src/img/28.webp"},
 ];
 let state = { filterList: [...sourceData] };
 
 // DOM元素
 const gridBox = document.getElementById('gridBox');
 const searchInput = document.getElementById('searchInput');
+const previewDialog = document.getElementById('previewDialog');
+const previewImg = document.getElementById('previewImg');
+const closePreview = document.getElementById('closePreview');
 
-// ========== 漫画阅读器（ComicReadScript）==========
-// CDN 加载失败时降级为直接在新标签页打开图片，保证网站基本可用
-const initComicReader = window.ComicReadScript?.initComicReader;
-const defaultConfig = window.ComicReadScript?.defaultConfig;
-// 使用 defaultConfig() 让阅读配置与快捷键通过 localStorage 持久化
-const ComicReader = initComicReader ? initComicReader(defaultConfig ? defaultConfig() : undefined) : null;
+// 缩放全局变量
+let scale = 1;
+const maxScale = 2.5;
+const wheelStep = 0.15;
+let offsetX = 0;
+let offsetY = 0;
+let dragStartX = 0;
+let dragStartY = 0;
+let dragStartOffX = 0;
+let dragStartOffY = 0;
+let isDragging = false;
 
-// 打开阅读器：传入当前（过滤后的）完整图片列表，并从被点击的那张开始阅读
-function openReader(list, index) {
-    const imgs = list.map(item => item.img);
-    if (ComicReader) {
-        ComicReader.open(imgs, '徐语');
-        // 默认单页模式下，页码与图片序号一致；下一帧等待图片列表初始化后跳转
-        requestAnimationFrame(() => ComicReader.goto(index));
+// 更新图片变换样式
+function updateTransform() {
+    previewImg.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${scale})`;
+    if (scale > 1) {
+        previewImg.classList.add('zoom');
     } else {
-        window.open(imgs[index], '_blank');
+        previewImg.classList.remove('zoom');
     }
 }
+
+// 重置图片缩放位置
+function resetImage() {
+    scale = 1;
+    offsetX = 0;
+    offsetY = 0;
+    isDragging = false;
+    previewImg.classList.remove('zoom', 'drag');
+    updateTransform();
+}
+
+// ========== 鼠标滚轮缩放 ==========
+previewImg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (e.deltaY < 0) {
+        scale += wheelStep;
+    } else {
+        scale -= wheelStep;
+    }
+    scale = Math.max(1, Math.min(maxScale, scale));
+    updateTransform();
+});
+
+// ========== 单击切换放大缩小 ==========
+previewImg.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (isDragging) return;
+    if (scale === 1) {
+        scale = maxScale;
+    } else {
+        resetImage();
+    }
+    updateTransform();
+});
+
+// ========== 拖拽逻辑 ==========
+previewImg.addEventListener('mousedown', (e) => {
+    if (scale <= 1) return;
+    isDragging = true;
+    previewImg.classList.add('drag');
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    dragStartOffX = offsetX;
+    dragStartOffY = offsetY;
+});
+document.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    offsetX = dragStartOffX + (e.clientX - dragStartX);
+    offsetY = dragStartOffY + (e.clientY - dragStartY);
+    updateTransform();
+});
+document.addEventListener('mouseup', () => {
+    isDragging = false;
+    previewImg.classList.remove('drag');
+});
+
+// 关闭弹窗自动重置
+closePreview.addEventListener('click', () => {
+    previewDialog.open = false;
+});
+previewDialog.addEventListener('open', resetImage);
 
 // 渲染缩略图（A5固定比例容器）
 function renderList() {
     gridBox.innerHTML = '';
-    state.filterList.forEach((item, index) => {
+    state.filterList.forEach(item => {
         const card = document.createElement('mdui-card');
         card.className = 'thumb-card';
         card.innerHTML = `
@@ -71,7 +138,10 @@ function renderList() {
       <div style="padding:12px">
         <div class="mdui-typescale-label-large">${item.name}</div>
     `;
-        card.addEventListener('click', () => openReader(state.filterList, index));
+        card.querySelector('.thumb-img').addEventListener('click', () => {
+            previewImg.src = item.img;
+            previewDialog.open = true;
+        });
         gridBox.appendChild(card);
     });
 }
