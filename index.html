@@ -31,7 +31,7 @@
   background-size: cover;
   background-repeat: no-repeat;
   opacity: 0;
-  transition: opacity 600ms cubic-bezier(0.22,1,0.36,1);
+  transition: opacity 700ms cubic-bezier(0.22,1,0.36,1);
   pointer-events: none;
 }
 #morphLayer.morph-image::before { opacity: 1; }
@@ -145,12 +145,12 @@ html.morph-mc, html.morph-mc body {
     <div class="mask-inner">
         <mdui-button id="goBtn" class="app-button" variant="filled" icon="download" ripple href="/xvyu">徐语</mdui-button>
         <mdui-button id="goBtn" class="app-button" variant="filled" icon="download" ripple href="https://mc.atbrea.de/">安慕希服务器</mdui-button>
-        <div id="morphLayer"></div>
         <mdui-button class="app-button" icon="functions" href="https://prompt.atbrea.de">提词器</mdui-button>
         <mdui-button class="app-button" icon="functions" href="https://cps.atbrea.de/">CPS测试</mdui-button>
         <mdui-button class="app-button" icon="architecture" end-icon="coffee" href="https://7.atbrea.de/">追忆</mdui-button>
     </div>
 </div>
+<div id="morphLayer"></div>
 
 <svg class="v-arrow" id="vSvg" viewBox="0 0 64 32" fill="none">
     <path d="M4 4L24 28L44 4" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -160,8 +160,13 @@ html.morph-mc, html.morph-mc body {
 <script>
 (() => {
   const morphLayer = document.getElementById('morphLayer');
-  const MORPH_DURATION = 600;
+  const MORPH_DURATION = 760;
+  const EXPAND_DURATION = 460; // 按钮 -> 贴满视口，同时圆角过渡到 30px
+  const FILL_DURATION = MORPH_DURATION - EXPAND_DURATION; // 300ms 贴边后圆角 30px -> 0，慢慢撑满四角
+  const EDGE_RADIUS = 30;
   const EASE = 'cubic-bezier(0.22,1,0.36,1)';
+  const FILL_EASE = 'cubic-bezier(0.4,0,0.2,1)'; // 比 EASE 平缓，避免圆角一瞬间收完
+  let fillTimer = 0;
   const MC_HOST = 'mc.atbrea.de';
   const MC_BG_SRC = './src/peak-mc-bg.webp';
   const MC_END_BG = '#07080f'; // 与 peakmcpage 的 html, body 背景一致
@@ -193,6 +198,8 @@ html.morph-mc, html.morph-mc body {
   // 浏览器返回键会从 bfcache 恢复离页前的 DOM，展开层会仍是全屏白色。
   // 每次 pageshow（首次加载 / 后退恢复）都复位，避免返回后只剩白屏。
   function resetMorph() {
+    clearTimeout(fillTimer);
+    fillTimer = 0;
     document.documentElement.classList.remove('morph-mc');
     morphLayer.dataset.morphing = 'false';
     morphLayer.style.transition = 'none';
@@ -214,17 +221,20 @@ html.morph-mc, html.morph-mc body {
     if (!href || morphLayer.dataset.morphing === 'true') return;
 
     const mcTarget = isMcLink(href);
-    if (mcTarget) {
-      preloadMcBg();
-      // 同步把根页面也换成同一张背景，离页时 morphLayer 被浏览器回收也不会露白
-      document.documentElement.classList.add('morph-mc');
-    }
+    if (mcTarget) preloadMcBg();
     const endBg = mcTarget ? MC_END_BG : '#ffffff';
 
     const rect = button.getBoundingClientRect();
     const cs = getComputedStyle(button);
     const bg = cs.backgroundColor || '#006463';
     const radius = cs.borderRadius || '8px';
+
+    // mdui-button 的圆角是胶囊值（计算值 16000px），换算成实际可见半径（高度的一半）；
+    // 展开阶段收敛到 EDGE_RADIUS（30px），贴边后再由 30px 收到 0 把四角撑满。
+    const radiusPx = parseFloat(radius) || 0;
+    const visibleRadius = Math.min(radiusPx, rect.height / 2, rect.width / 2);
+    const hasEdgeStage = button.tagName === 'MDUI-BUTTON' && visibleRadius !== EDGE_RADIUS;
+    const startRadius = hasEdgeStage ? visibleRadius : radius;
 
     // 同源页面可读取；跨站目标会忽略该记录
     sessionStorage.setItem('morphFrom', JSON.stringify({
@@ -244,16 +254,17 @@ html.morph-mc, html.morph-mc body {
     morphLayer.style.top = rect.top + 'px';
     morphLayer.style.width = rect.width + 'px';
     morphLayer.style.height = rect.height + 'px';
-    morphLayer.style.borderRadius = radius;
+    morphLayer.style.borderRadius = hasEdgeStage ? startRadius + 'px' : radius;
     void morphLayer.offsetWidth;
 
     morphLayer.classList.add('visible');
+    const expandMs = hasEdgeStage ? EXPAND_DURATION : MORPH_DURATION;
     morphLayer.style.transition = [
-      `left ${MORPH_DURATION}ms ${EASE}`,
-      `top ${MORPH_DURATION}ms ${EASE}`,
-      `width ${MORPH_DURATION}ms ${EASE}`,
-      `height ${MORPH_DURATION}ms ${EASE}`,
-      `border-radius ${MORPH_DURATION}ms ${EASE}`,
+      `left ${expandMs}ms ${EASE}`,
+      `top ${expandMs}ms ${EASE}`,
+      `width ${expandMs}ms ${EASE}`,
+      `height ${expandMs}ms ${EASE}`,
+      `border-radius ${expandMs}ms ${EASE}`,
       `background-color ${MORPH_DURATION}ms ${EASE}`
     ].join(', ');
 
@@ -262,15 +273,27 @@ html.morph-mc, html.morph-mc body {
       morphLayer.style.top = '0px';
       morphLayer.style.width = window.innerWidth + 'px';
       morphLayer.style.height = window.innerHeight + 'px';
-      morphLayer.style.borderRadius = '0px';
+      morphLayer.style.borderRadius = hasEdgeStage ? EDGE_RADIUS + 'px' : '0px';
       morphLayer.style.background = endBg;
       // MC 目标：展开的同时淡入背景图，落页首帧与 peakmcpage 的 stage__bg 对齐
       if (mcTarget) morphLayer.classList.add('morph-image');
+      // 第二阶段：已经贴满视口且圆角为 12px，再把四角收到 0 完整撑满
+      if (hasEdgeStage) {
+        fillTimer = setTimeout(() => {
+          morphLayer.style.transition = `border-radius ${FILL_DURATION}ms ${FILL_EASE}`;
+          morphLayer.style.borderRadius = '0px';
+        }, EXPAND_DURATION);
+      }
     });
 
     setTimeout(() => {
+      if (mcTarget) {
+        // 动画已撑满整屏，此时再把根页面底色换成同一张图：展开期间不会提前露图，
+        // 离页瞬间 morphLayer 被回收也仍有背景图兜底
+        document.documentElement.classList.add('morph-mc');
+      }
       window.location.href = href;
-    }, MORPH_DURATION + 50);
+    }, MORPH_DURATION + 70);
   }
 
   // 供外部脚本（如 banner.js）复用同一段「一镜到底」转场
