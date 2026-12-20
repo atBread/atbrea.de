@@ -21,6 +21,20 @@
   will-change: left, top, width, height, border-radius, opacity, background-color;
 }
 #morphLayer.visible { opacity: 1; }
+/* MC 服务器专用：展开层淡入 bg.webp，终态对齐 peakmcpage 的 .stage__bg（cover / center） */
+#morphLayer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: url("./src/peak-mc-bg.webp");
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity 600ms cubic-bezier(0.22,1,0.36,1);
+  pointer-events: none;
+}
+#morphLayer.morph-image::before { opacity: 1; }
     </style>
 <style id="site-banner-css">
 
@@ -144,6 +158,33 @@
   const morphLayer = document.getElementById('morphLayer');
   const MORPH_DURATION = 600;
   const EASE = 'cubic-bezier(0.22,1,0.36,1)';
+  const MC_HOST = 'mc.atbrea.de';
+  const MC_BG_SRC = './src/peak-mc-bg.webp';
+  const MC_END_BG = '#07080f'; // 与 peakmcpage 的 html, body 背景一致
+  let mcBgRequested = false;
+
+  function isMcLink(href) {
+    if (!href) return false;
+    try {
+      return new URL(href, location.href).hostname === MC_HOST;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  // MC 转场图片按需预热：悬停 / 按下 / 聚焦时才开始下载，避免首页无谓多拉一张图
+  function preloadMcBg() {
+    if (mcBgRequested) return;
+    mcBgRequested = true;
+    const img = new Image();
+    img.src = MC_BG_SRC;
+  }
+  document.querySelectorAll('.app-button, .embla__slide__main').forEach((link) => {
+    if (!isMcLink(link.getAttribute('href'))) return;
+    ['pointerenter', 'pointerdown', 'touchstart', 'focus'].forEach((type) => {
+      link.addEventListener(type, preloadMcBg, { passive: true });
+    });
+  });
 
   // 浏览器返回键会从 bfcache 恢复离页前的 DOM，展开层会仍是全屏白色。
   // 每次 pageshow（首次加载 / 后退恢复）都复位，避免返回后只剩白屏。
@@ -152,7 +193,7 @@
     morphLayer.style.transition = 'none';
     morphLayer.style.display = 'none';
     morphLayer.style.opacity = '0';
-    morphLayer.classList.remove('visible');
+    morphLayer.classList.remove('visible', 'morph-image');
     morphLayer.style.zIndex = '';
     morphLayer.style.left = '';
     morphLayer.style.top = '';
@@ -167,6 +208,10 @@
   function morphTo(button, href) {
     if (!href || morphLayer.dataset.morphing === 'true') return;
 
+    const mcTarget = isMcLink(href);
+    if (mcTarget) preloadMcBg();
+    const endBg = mcTarget ? MC_END_BG : '#ffffff';
+
     const rect = button.getBoundingClientRect();
     const cs = getComputedStyle(button);
     const bg = cs.backgroundColor || '#006463';
@@ -176,10 +221,11 @@
     sessionStorage.setItem('morphFrom', JSON.stringify({
       x: rect.left, y: rect.top, w: rect.width, h: rect.height,
       bg, radius,
-      to: '#ffffff'
+      to: endBg
     }));
 
     morphLayer.dataset.morphing = 'true';
+    morphLayer.classList.remove('morph-image');
     morphLayer.style.transition = 'none';
     morphLayer.style.zIndex = '999998';
     morphLayer.style.display = 'block';
@@ -208,7 +254,9 @@
       morphLayer.style.width = window.innerWidth + 'px';
       morphLayer.style.height = window.innerHeight + 'px';
       morphLayer.style.borderRadius = '0px';
-      morphLayer.style.background = '#ffffff';
+      morphLayer.style.background = endBg;
+      // MC 目标：展开的同时淡入背景图，落页首帧与 peakmcpage 的 stage__bg 对齐
+      if (mcTarget) morphLayer.classList.add('morph-image');
     });
 
     setTimeout(() => {
